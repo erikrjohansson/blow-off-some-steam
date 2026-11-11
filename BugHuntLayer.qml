@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import "FlyRound.js" as Rules
 import "SaberGeometry.js" as Saber
+import "Season.js" as Season
 
 Item {
   id: hunt
@@ -84,6 +85,14 @@ Item {
     countdownCue()
     countdownText.pop()
   }
+  // Winter edition: sleigh bells loop on the briefing card and countdown; at GO
+  // the 40 s round music starts with the round clock, so its last note and
+  // tape stop land on the buzzer (tools/generate-winter-music.py).
+  readonly property bool winter: Season.winter
+  readonly property bool waitingMusic: winter && (briefing || countingDown)
+  onWaitingMusicChanged: if (waitingMusic) { briefingMusic.stop(); briefingMusic.play() } else briefingMusic.stop()
+  RemoteSound { id: briefingMusic; audio: hunt.arena.audio; source: Qt.resolvedUrl("sounds/winter-briefing.wav"); volume: 0.75; loops: -2 }
+  RemoteSound { id: roundMusic; audio: hunt.arena.audio; source: Qt.resolvedUrl("sounds/winter-round.mp3"); music: true; volume: 0.75 }
   // A beep on 3 · 2 · 1 and a higher, longer one on GO.
   function countdownCue() {
     var cue = countdownStep > 0 ? countdownBeep : countdownGo
@@ -101,6 +110,7 @@ Item {
       if (hunt.countdownStep === 0) {
         hunt.round = Rules.fresh(Date.now(), hunt.weapon)
         hunt.countingDown = false
+        if (hunt.winter) { roundMusic.stop(); roundMusic.play() }
       }
       if (hunt.countdownStep < 0) { stop(); return }
       hunt.countdownCue()
@@ -217,6 +227,7 @@ Item {
     // A round left in bullet time still counts.
     if (!finished && (lastShot || ending)) saveRound()
     arena.clearRoundEffects()
+    roundMusic.stop()
     round = Rules.fresh(Date.now(), weapon)
     score = 0; kills = 0; combo = 0; bestCombo = 0
     secondsLeft = Rules.roundSeconds; personalBest = false; previousBest = null
@@ -236,6 +247,7 @@ Item {
     medal = -1; previousMedal = -1; nextMedal = null
     medalCoin.opacity = 0; medalCoin.shine = -1
     for (var w = 0; w < wings.count; w++) wings.itemAt(w).active = false
+    for (var h = 0; h < fallingHats.count; h++) fallingHats.itemAt(h).active = false
     for (var g = 0; g < coins.count; g++) coins.itemAt(g).active = false
     for (var p = 0; p < sparkles.count; p++) sparkles.itemAt(p).active = false
     for (var c = 0; c < confetti.count; c++) confetti.itemAt(c).active = false
@@ -352,6 +364,62 @@ Item {
     for (var side = -1; side <= 1; side += 2) {
       wings.itemAt(wingCursor).start(fly.x + side * 9, fly.y - 14, side, heading, fly.golden)
       wingCursor = (wingCursor + 1) % wings.count
+    }
+    // Winter: the Santa hat pops off the head and drifts down on its own.
+    if (winter) {
+      var dir = fly.facingLeft ? -1 : 1
+      fallingHats.itemAt(hatCursor).start(fly.x + dir * 14, fly.y - 24, dir, heading, fly.golden, source === "blast")
+      hatCursor = (hatCursor + 1) % fallingHats.count
+    }
+  }
+  property int hatCursor: 0
+  Repeater {
+    id: fallingHats
+    model: hunt.winter ? 8 : 0
+    delegate: Item {
+      objectName: "fallingHat"
+      property bool active: false
+      property real vx: 0
+      property real vy: 0
+      property real age: 0
+      property real spin: 0
+      property real phase: 0
+      property int facing: 1
+      readonly property real life: 1.7
+      visible: active
+      transform: worldShake
+      z: 3
+      opacity: Math.max(0, Math.min(1, (life - age) / 0.4))
+      function start(px, py, dir, heading, golden, blast) {
+        x = px; y = py; age = 0; facing = dir; rotation = 0
+        hatArt.gold = !!golden
+        // Up and backwards off the head, pushed a little along the hit.
+        vx = -dir * (60 + Math.random() * 80) + Math.cos(heading) * (blast ? 260 : 70)
+        vy = -(260 + Math.random() * 140) + Math.sin(heading) * (blast ? 160 : 40)
+        spin = -dir * (140 + Math.random() * 220) * (blast ? 2.5 : 1)
+        phase = Math.random() * 6.28
+        active = true
+      }
+      function advance(dt) {
+        if (!active) return
+        age += dt
+        if (age >= life) { active = false; return }
+        // Felt is light: drag, soft gravity and a sway once it starts to fall.
+        vx *= Math.exp(-dt * 1.8); vy = vy * Math.exp(-dt * 1.4) + 620 * dt
+        var sway = vy > 0 ? Math.sin(age * 7 + phase) * 55 : 0
+        x += (vx + sway) * dt; y += vy * dt
+        spin *= Math.exp(-dt * 1.2)
+        rotation += spin * dt
+      }
+      SantaHat {
+        id: hatArt
+        property bool gold: false
+        red: gold ? "#f0b928" : "#d8343a"
+        shade: gold ? "#a8740f" : "#9e1f2a"
+        width: 26; height: 21
+        x: -width / 2; y: -height / 2
+        transform: Scale { origin.x: 13; xScale: -parent.facing }
+      }
     }
   }
   Repeater {
@@ -561,6 +629,7 @@ Item {
       for (var j = 0; j < fragments.count; j++) fragments.itemAt(j).advance(dt)
       for (var k = 0; k < droplets.count; k++) droplets.itemAt(k).advance(dt)
       for (var w = 0; w < wings.count; w++) wings.itemAt(w).advance(dt)
+      for (var h = 0; h < fallingHats.count; h++) fallingHats.itemAt(h).advance(dt)
       for (var g = 0; g < coins.count; g++) coins.itemAt(g).advance(dt)
       for (var p = 0; p < sparkles.count; p++) sparkles.itemAt(p).advance(dt)
       if (!hunt.ending && !hunt.acceptHits()) return
@@ -746,6 +815,24 @@ Item {
         rotation: fly.wobble
         opacity: 1
         transform: Scale { origin.x: 44; origin.y: 54; xScale: fly.facingLeft ? -1 : 1 }
+      }
+
+      // Winter: a Santa hat on the head (gold on a golden fly). It sits in the
+      // sprite's own 80 px frame so it turns, flips and tumbles with the fly.
+      Item {
+        visible: hunt.winter && fly.alive
+        x: -44; y: -54; width: 80; height: 80
+        rotation: fly.wobble
+        transform: Scale { origin.x: 44; origin.y: 54; xScale: fly.facingLeft ? -1 : 1 }
+        SantaHat {
+          red: fly.golden ? "#f0b928" : "#d8343a"
+          shade: fly.golden ? "#a8740f" : "#9e1f2a"
+          width: 26; height: 21
+          x: 45; y: 17
+          rotation: 14
+          // Drooping back, towards the tail.
+          transform: Scale { origin.x: 13; xScale: -1 }
+        }
       }
 
       Canvas {

@@ -10,6 +10,7 @@ Canvas {
   property color furShade: "#c9d3e2"
   onWidthChanged: requestPaint()
   onHeightChanged: requestPaint()
+  onRedChanged: requestPaint()
   onPaint: {
     var c = getContext("2d"), w = width, h = height
     c.reset()

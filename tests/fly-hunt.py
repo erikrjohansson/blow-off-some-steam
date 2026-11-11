@@ -214,4 +214,44 @@ with tempfile.TemporaryDirectory(prefix="steam-fly-test-") as folder:
         console.log("BRIEFING_OK"); Qt.quit()
       } }
     }''', "BRIEFING_OK")
-print("QML round timer, bullet-time final kill and timeout, late hits, replay, abandoned round, and records reload passed.")
+    # Winter edition: a kill knocks the Santa hat off; it pops up, then drifts down and is gone.
+    run('''ShellRoot {
+      Steam.FlyRecords { id: records }
+      Item {
+        id: fake
+        property bool armed: false
+        property var audio: null
+        property color accent: "#55ddbb"
+        property color foreground: "#e0e0e0"
+        property color background: "#101315"
+        property color muted: "#707880"
+        property color urgent: "#a55555"
+        property string fontFamily: "monospace"
+        property int cornerRadius: 0
+        property string weapon: "glock"
+        function tint(color, alpha) { return Qt.rgba(color.r, color.g, color.b, alpha) }
+        property var flyRecords: records
+        function clearRoundEffects() {}
+        function weaponNames(ids) { return ids.join(" · ") }
+        function holster() {}
+      }
+      Steam.BugHuntLayer { id: hunt; width: 1280; height: 720; arena: fake }
+      function check(ok, message) { if (!ok) throw new Error(message) }
+      function hats() { return hunt.children.filter(function(item) { return item.objectName === "fallingHat" }) }
+      Timer { interval: 250; running: true; onTriggered: {
+        if (!hunt.winter) { console.log("HAT_OK"); Qt.quit(); return }
+        check(hats().length === 8 && hats().every(function(h) { return !h.active }), "eight hats waiting")
+        hunt.shatter({ x: 600, y: 400, facingLeft: false, golden: false, frame: function() { return 0 } }, "shot", 1, 0)
+        var hat = hats().filter(function(h) { return h.active })[0]
+        check(!!hat, "a kill knocks a hat off")
+        var startY = hat.y
+        for (var i = 0; i < 12; i++) hat.advance(0.02)
+        check(hat.y < startY, "the hat pops up first: " + startY + " -> " + hat.y)
+        for (var j = 0; j < 40; j++) hat.advance(0.02)
+        check(hat.y > startY, "then it falls")
+        for (var k = 0; k < 60; k++) hat.advance(0.02)
+        check(!hat.active, "and is gone after its life")
+        console.log("HAT_OK"); Qt.quit()
+      } }
+    }''', "HAT_OK")
+print("QML round timer, bullet-time final kill and timeout, late hits, replay, abandoned round, records reload and the winter hat passed.")
