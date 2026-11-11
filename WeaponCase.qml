@@ -333,15 +333,17 @@ Panel {
       sourceComponent: Item {
         readonly property real band: Style.space(12)
         Canvas {
-          // Faint snowflakes printed on the paper.
+          // Faint snowflakes printed on the paper, in the theme's text colour.
           anchors.fill: parent
           anchors.margins: 3
+          property color ink: root.foreground
+          onInkChanged: requestPaint()
           onWidthChanged: requestPaint()
           onHeightChanged: requestPaint()
           onPaint: {
             var c = getContext("2d"), step = Style.space(22)
             c.reset()
-            c.strokeStyle = Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.16)
+            c.strokeStyle = Qt.rgba(ink.r, ink.g, ink.b, 0.16)
             c.lineWidth = 1.2; c.lineCap = "round"
             for (var row = 0; row * step < height + step; row++) {
               for (var col = 0; col * step < width + step; col++) {
@@ -803,7 +805,7 @@ Panel {
             SectionTitle { ui: root; text: "GAME MODES"; topPadding: Style.space(6) }
             HelpRow { ui: root; key: "Free play"; value: "No goal. Just steam." }
             HelpRow { ui: root; key: "Targets"; value: "Hit the roaming bullseye." }
-            HelpRow { ui: root; key: "Fly Hunt"; value: "40 seconds, one weapon. Quick kills build a ×5 combo, golden flies are worth ×3, and time's up ends in bullet time. Each weapon has its own bronze-to-platinum medal scores." }
+            HelpRow { ui: root; key: "Fly Hunt"; value: "40 seconds, one weapon. Quick kills build a ×5 combo, golden flies are worth ×3, and time's up ends in bullet time. Each weapon has its own bronze-to-platinum medal scores." + (root.winter ? " Until early January the flies wear Santa hats, the snow piles up as they fall, and the round plays to Jingle Bells." : "") }
             HelpRow { ui: root; key: "Destruction"; value: "Shoot, slice and blow up a frozen snapshot of your desktop." }
             Text {
               anchors.horizontalCenter: parent.horizontalCenter

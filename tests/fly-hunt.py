@@ -214,7 +214,7 @@ with tempfile.TemporaryDirectory(prefix="steam-fly-test-") as folder:
         console.log("BRIEFING_OK"); Qt.quit()
       } }
     }''', "BRIEFING_OK")
-    # Winter edition: a kill knocks the Santa hat off; it pops up, then drifts down and is gone.
+    # Winter edition: a kill knocks the Santa hat off; it pops up, then falls into the snowdrift.
     run('''ShellRoot {
       Steam.FlyRecords { id: records }
       Item {
@@ -249,8 +249,11 @@ with tempfile.TemporaryDirectory(prefix="steam-fly-test-") as folder:
         check(hat.y < startY, "the hat pops up first: " + startY + " -> " + hat.y)
         for (var j = 0; j < 40; j++) hat.advance(0.02)
         check(hat.y > startY, "then it falls")
-        for (var k = 0; k < 60; k++) hat.advance(0.02)
-        check(!hat.active, "and is gone after its life")
+        var mirror = hat.children[0].transform[0].xScale
+        check(isFinite(mirror) && Math.abs(mirror) === 1, "the flying hat is drawn mirrored, not scaled to NaN: " + mirror)
+        for (var k = 0; k < 300 && hat.active; k++) hat.advance(0.02)
+        check(!hat.active, "and is gone once it lands")
+        check(hunt.drifted.some(function(d) { return d.hat }), "landing in the snowdrift, not fading in mid-air")
         console.log("HAT_OK"); Qt.quit()
       } }
     }''', "HAT_OK")

@@ -92,6 +92,12 @@ Item {
   readonly property bool winter: Season.winter
   readonly property bool waitingMusic: winter && (briefing || countingDown)
   onWaitingMusicChanged: if (waitingMusic) { briefingMusic.stop(); briefingMusic.play() } else briefingMusic.stop()
+  // Sound turned back on while waiting: the new worker starts the loop again.
+  Connections {
+    target: hunt.arena.audio
+    ignoreUnknownSignals: true
+    function onActiveChanged() { if (hunt.arena.audio.active && hunt.waitingMusic) { briefingMusic.stop(); briefingMusic.play() } }
+  }
   RemoteSound { id: briefingMusic; audio: hunt.arena.audio; source: Qt.resolvedUrl("sounds/winter-briefing.wav"); volume: 0.75; loops: -2 }
   RemoteSound { id: roundMusic; audio: hunt.arena.audio; source: Qt.resolvedUrl("sounds/winter-round.mp3"); music: true; volume: 0.75 }
   // A beep on 3 · 2 · 1 and a higher, longer one on GO.
@@ -398,7 +404,7 @@ Item {
   onDriftBaseChanged: if (winter) drift.requestPaint()
   function land(piece) {
     keep({ hat: false, x: piece.x, y: piece.y + 5, rotation: piece.rotation, frame: piece.frame,
-           mirrored: piece.mirrored, side: piece.side, cut: piece.cutAngle })
+           mirrored: piece.mirrored, side: piece.side, cut: piece.cutAngle, golden: piece.golden })
   }
   function landHat(px, py, rotation, facing, gold) {
     keep({ hat: true, x: px, y: py + 3, rotation: rotation, facing: facing, gold: gold })
@@ -406,19 +412,25 @@ Item {
   function keep(entry) {
     drifted.push(entry)
     if (drifted.length > 160) drifted.shift()
-    buried.pending.push(entry)
-    buried.requestPaint()
+    var layer = entry.golden ? buriedGold : buried
+    layer.pending.push(entry)
+    layer.requestPaint()
   }
   function clearDrift() {
     drifted = []
     buried.pending = []; buried.full = true
-    buried.requestPaint(); drift.requestPaint()
+    buriedGold.pending = []; buriedGold.full = true
+    buried.requestPaint(); buriedGold.requestPaint(); drift.requestPaint()
   }
   // What landed in the drift. Painting the whole pile on every kill stalled
   // frames (~40 ms each), so this layer only adds the newest arrivals and is
   // redrawn in full only when cleared or resized. The drift covers it.
-  Canvas {
-    id: buried
+  BuriedLayer { id: buried }
+  // Golden bodies get their own layer, so the gold tint (source-atop) only
+  // touches gold underneath, as the flying pieces' colorize does.
+  BuriedLayer { id: buriedGold; golden: true; z: 2.41 }
+  component BuriedLayer: Canvas {
+    property bool golden: false
     visible: hunt.winter
     z: 2.4
     transform: worldShake
@@ -435,9 +447,13 @@ Item {
       var c = getContext("2d"), off = y
       if (!hunt.winter || !isImageLoaded(sheet)) return
       var items = pending
-      if (full) { c.clearRect(0, 0, width, height); items = hunt.drifted; full = false }
+      if (full) {
+        c.clearRect(0, 0, width, height)
+        var mine = golden
+        items = hunt.drifted.filter(function(d) { return !!d.golden === mine })
+        full = false
+      }
       pending = []
-      var loaded = true
       for (var i = 0; i < items.length; i++) {
         var d = items[i]
         c.save()
@@ -447,7 +463,7 @@ Item {
           c.scale(-d.facing, 1)
           c.translate(-9, -7)
           HatArt.paint(c, 18, 14, d.gold ? HatArt.goldRed : HatArt.red, d.gold ? HatArt.goldShade : HatArt.shade, HatArt.fur, HatArt.furShade)
-        } else if (loaded) {
+        } else {
           // As FlyFragment draws it: a saber half keeps its side of the cut.
           c.translate(0, -6)
           if (d.side !== 0) {
@@ -458,6 +474,11 @@ Item {
           c.translate(0, 6)
           c.scale(d.mirrored ? -1 : 1, 1)
           c.drawImage(sheet, (d.frame % 4) * 443, Math.floor(d.frame / 4) * 443, 443, 443, -44, -54, 80, 80)
+          if (golden) {
+            c.globalCompositeOperation = "source-atop"
+            c.fillStyle = "rgba(255, 192, 46, 0.72)"
+            c.fillRect(-44, -54, 80, 80)
+          }
         }
         c.restore()
       }
@@ -543,6 +564,7 @@ Item {
     id: fallingHats
     model: hunt.winter ? 8 : 0
     delegate: Item {
+      id: fallingHat
       objectName: "fallingHat"
       property bool active: false
       property real vx: 0
@@ -551,7 +573,8 @@ Item {
       property real spin: 0
       property real phase: 0
       property int facing: 1
-      readonly property real life: 1.7
+      // A hat ends in the drift or off screen; life is only a safety net.
+      readonly property real life: 6
       visible: active
       transform: worldShake
       z: 3
@@ -574,6 +597,7 @@ Item {
         vx *= Math.exp(-dt * 1.8); vy = vy * Math.exp(-dt * 1.4) + 620 * dt
         var sway = vy > 0 ? Math.sin(age * 7 + phase) * 55 : 0
         x += (vx + sway) * dt; y += vy * dt
+        if (y > hunt.height + 30 || x < -40 || x > hunt.width + 40) { active = false; return }
         spin *= Math.exp(-dt * 1.2)
         rotation += spin * dt
         if (vy > 0 && y >= hunt.driftTop(x) - 3) {
@@ -585,7 +609,7 @@ Item {
         id: hatArt
         width: 18; height: 14
         x: -width / 2; y: -height / 2
-        transform: Scale { origin.x: 9; xScale: -parent.facing }
+        transform: Scale { origin.x: 9; xScale: -fallingHat.facing }
       }
     }
   }
@@ -1648,7 +1672,7 @@ Item {
       id: briefingColumn
       anchors.centerIn: parent
       width: parent.width - 56; spacing: 14
-      Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "FLY HUNT"; color: hunt.ui.accent; font.family: hunt.ui.fontFamily; font.pixelSize: 34; font.bold: true; font.letterSpacing: 2 }
+      Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: hunt.winter ? "WINTER FLY HUNT" : "FLY HUNT"; color: hunt.ui.accent; font.family: hunt.ui.fontFamily; font.pixelSize: 34; font.bold: true; font.letterSpacing: 2 }
       Text {
         readonly property var best: hunt.arena.flyRecords.bests[hunt.weapon]
         readonly property string weaponName: hunt.arena.weaponName || hunt.arena.weaponNames([hunt.weapon])
