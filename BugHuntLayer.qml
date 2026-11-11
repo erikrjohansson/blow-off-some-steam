@@ -249,7 +249,7 @@ Item {
     medalCoin.opacity = 0; medalCoin.shine = -1
     for (var w = 0; w < wings.count; w++) wings.itemAt(w).active = false
     for (var h = 0; h < fallingHats.count; h++) fallingHats.itemAt(h).active = false
-    drifted = []; drift.requestPaint()
+    clearDrift()
     for (var g = 0; g < coins.count; g++) coins.itemAt(g).active = false
     for (var p = 0; p < sparkles.count; p++) sparkles.itemAt(p).active = false
     for (var c = 0; c < confetti.count; c++) confetti.itemAt(c).active = false
@@ -347,22 +347,38 @@ Item {
     }
     return struck
   }
-  // Winter: snow falls over the play area, behind the flies. One shared clock,
-  // advanced with the world, so it slows in bullet time and holds on hit-stop.
+  // Winter: snow falls over the play area, behind the flies, on a shared clock
+  // advanced with the world (it slows in bullet time and holds on hit-stop).
+  // Three depth layers of still flakes; only the layers move (a per-flake
+  // binding cost ~9 % of a core at 120 Hz). Each layer holds its flakes twice,
+  // one wrap apart, so the fall loops seamlessly.
   property real snowTime: 0
   Repeater {
-    model: hunt.winter ? 70 : 0
-    Rectangle {
+    model: hunt.winter ? 3 : 0
+    Item {
+      id: snowLayer
       required property int index
-      readonly property real depth: 0.3 + 0.7 * ((index * 53) % 70) / 70
-      readonly property real seedX: ((index * 37) % 70) / 70 + index * 0.0007
-      readonly property real seedY: ((index * 61) % 70) / 70
+      readonly property real depth: [0.35, 0.65, 1.0][index]
+      readonly property int flakes: [30, 24, 16][index]
+      readonly property real wrap: hunt.height + 20
       readonly property real fall: 35 + 75 * depth
-      width: 1.5 + 3 * depth; height: width; radius: width / 2
-      color: "#ffffff"
-      opacity: 0.22 + 0.5 * depth
-      x: seedX * hunt.width + 18 * depth * Math.sin(hunt.snowTime * (0.6 + 0.5 * depth) + index)
-      y: (hunt.snowTime * fall + seedY * (hunt.height + 20)) % (hunt.height + 20) - 10
+      width: hunt.width; height: wrap * 2
+      x: 16 * depth * Math.sin(hunt.snowTime * (0.45 + 0.25 * index) + index * 2.1)
+      y: (hunt.snowTime * fall) % wrap - wrap - 10
+      Repeater {
+        model: snowLayer.flakes * 2
+        Rectangle {
+          required property int index
+          readonly property int n: index % snowLayer.flakes
+          readonly property real size: (1.5 + 3 * snowLayer.depth) * (0.8 + 0.4 * ((n * 29) % 7) / 6)
+          width: size; height: size; radius: size / 2
+          color: "#ffffff"
+          opacity: 0.22 + 0.5 * snowLayer.depth
+          x: (((n * 37 + snowLayer.index * 13) % snowLayer.flakes) + ((n * 53) % 11) / 11) / snowLayer.flakes * hunt.width
+          y: (((n * 61 + snowLayer.index * 7) % snowLayer.flakes) + ((n * 17) % 13) / 13) / snowLayer.flakes * snowLayer.wrap
+             + (index >= snowLayer.flakes ? snowLayer.wrap : 0)
+        }
+      }
     }
   }
 
@@ -370,7 +386,8 @@ Item {
 
   // Winter: a snowdrift along the bottom that rises with every kill. Bodies
   // and hats land in it and are slowly buried by the snow that follows.
-  readonly property real driftBase: winter ? 14 + Math.min(70, kills * 1.1) : 0
+  // It rises a step every third kill, so it repaints a third as often.
+  readonly property real driftBase: winter ? 14 + Math.min(70, Math.floor(kills / 3) * 3.3) : 0
   // Flies keep above it.
   readonly property real driftClear: winter ? driftBase * 1.3 : 0
   function driftTop(px) {
@@ -380,34 +397,49 @@ Item {
   property var drifted: []
   onDriftBaseChanged: if (winter) drift.requestPaint()
   function land(piece) {
-    drifted.push({ hat: false, x: piece.x, y: piece.y + 5, rotation: piece.rotation, frame: piece.frame,
-                   mirrored: piece.mirrored, side: piece.side, cut: piece.cutAngle })
-    if (drifted.length > 160) drifted.shift()
-    drift.requestPaint()
+    keep({ hat: false, x: piece.x, y: piece.y + 5, rotation: piece.rotation, frame: piece.frame,
+           mirrored: piece.mirrored, side: piece.side, cut: piece.cutAngle })
   }
   function landHat(px, py, rotation, facing, gold) {
-    drifted.push({ hat: true, x: px, y: py + 3, rotation: rotation, facing: facing, gold: gold })
-    if (drifted.length > 160) drifted.shift()
-    drift.requestPaint()
+    keep({ hat: true, x: px, y: py + 3, rotation: rotation, facing: facing, gold: gold })
   }
+  function keep(entry) {
+    drifted.push(entry)
+    if (drifted.length > 160) drifted.shift()
+    buried.pending.push(entry)
+    buried.requestPaint()
+  }
+  function clearDrift() {
+    drifted = []
+    buried.pending = []; buried.full = true
+    buried.requestPaint(); drift.requestPaint()
+  }
+  // What landed in the drift. Painting the whole pile on every kill stalled
+  // frames (~40 ms each), so this layer only adds the newest arrivals and is
+  // redrawn in full only when cleared or resized. The drift covers it.
   Canvas {
-    id: drift
+    id: buried
     visible: hunt.winter
-    z: 2.5
+    z: 2.4
     transform: worldShake
-    readonly property real reach: 170
-    x: 0; y: hunt.height - reach; width: hunt.width; height: reach
+    renderStrategy: Canvas.Threaded
+    x: 0; y: drift.y; width: hunt.width; height: drift.height
+    property var pending: []
+    property bool full: true
     readonly property url sheet: Qt.resolvedUrl("assets/fly-spritesheet.png")
     Component.onCompleted: if (hunt.winter) loadImage(sheet)
-    onImageLoaded: requestPaint()
-    onWidthChanged: requestPaint()
+    onImageLoaded: { full = true; requestPaint() }
+    onWidthChanged: { full = true; requestPaint() }
+    onHeightChanged: { full = true; requestPaint() }
     onPaint: {
-      var c = getContext("2d"), w = width, off = y
-      c.reset()
-      if (!hunt.winter) return
-      var loaded = isImageLoaded(sheet)
-      for (var i = 0; i < hunt.drifted.length; i++) {
-        var d = hunt.drifted[i]
+      var c = getContext("2d"), off = y
+      if (!hunt.winter || !isImageLoaded(sheet)) return
+      var items = pending
+      if (full) { c.clearRect(0, 0, width, height); items = hunt.drifted; full = false }
+      pending = []
+      var loaded = true
+      for (var i = 0; i < items.length; i++) {
+        var d = items[i]
         c.save()
         c.translate(d.x, d.y - off)
         c.rotate(d.rotation * Math.PI / 180)
@@ -429,9 +461,33 @@ Item {
         }
         c.restore()
       }
-      // The drift over them: soft white with a cool shade at the bottom.
+    }
+  }
+  Canvas {
+    id: drift
+    visible: hunt.winter
+    z: 2.5
+    transform: worldShake
+    renderStrategy: Canvas.Threaded
+    readonly property real reach: 170
+    x: 0; y: hunt.height - reach; width: hunt.width; height: reach
+    onWidthChanged: requestPaint()
+    onPaint: {
+      var c = getContext("2d"), w = width, off = y
+      c.reset()
+      if (!hunt.winter) return
+      // The drift over the pile: soft white with a cool shade at the bottom.
       var surface = []
       for (var x = 0; x <= w + 8; x += 8) surface.push([x, hunt.driftTop(x) - off])
+      // A soft shadow and a thin cool rim just above the crest keep the drift
+      // readable on bright or snowy wallpapers; the fill covers their lower half.
+      c.lineJoin = "round"
+      c.strokeStyle = "rgba(30, 45, 80, 0.14)"; c.lineWidth = 9
+      c.beginPath()
+      for (var a = 0; a < surface.length; a++) c.lineTo(surface[a][0], surface[a][1])
+      c.stroke()
+      c.strokeStyle = "rgba(55, 75, 120, 0.55)"; c.lineWidth = 3.5
+      c.stroke()
       var snow = c.createLinearGradient(0, height - hunt.driftBase * 1.3, 0, height)
       snow.addColorStop(0, "#f8fbff"); snow.addColorStop(1, "#c9d7ea")
       c.fillStyle = snow
