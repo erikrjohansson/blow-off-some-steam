@@ -4,11 +4,11 @@
 Original synthesis, no samples. Jingle Bells (Pierpont, 1857) is public domain.
 
 The round music IS the 40 s round: 120 BPM, 20 bars, starting on GO.
-  bars  0-1   ( 0- 4 s) intro: drums, pulsing bass, arp, pad
-  bars  2-9   ( 4-20 s) chorus, first half
-  bars 10-17  (20-36 s) chorus, second half, lead doubled an octave up
+  bar   0     ( 0- 2 s) intro: drums, pulsing bass, arp, a snare pickup
+  bars  1-8   ( 2-18 s) chorus, first half
+  bars  9-16  (18-34 s) chorus, second half, lead doubled an octave up
   bars 15-19  (30-40 s) last ten seconds: sleigh bells in 16ths, four-on-the-floor
-  bars 18-19  (36-40 s) tag "one horse open sleigh", snare roll
+  bars 17-19  (34-40 s) tag "one horse open sleigh" twice, snare roll
   40.0 s                final hit on the buzzer, which tape-stops down (bullet time)
 
 Needs numpy (python-numpy). Writes into tools/out (not packaged):
@@ -295,14 +295,16 @@ CHORUS = [
     ('G5', 1), ('G5', 1), ('F5', 1), ('D5', 1),
     ('C5', 4),
 ]
-# Tag (bars 18-19): "one horse o-pen sleigh" again, landing on the buzzer.
-TAG = [('G5', 1), ('G5', 1), ('F5', 1), ('D5', 1), ('E5', 2), ('D5', 2)]
+# Tag (bars 17-19): "one horse o-pen sleigh" twice, landing on the buzzer.
+TAG = [('G5', 1), ('G5', 1), ('F5', 1), ('D5', 1),
+       ('G5', 1), ('G5', 1), ('F5', 1), ('D5', 1),
+       ('E5', 2), ('D5', 2)]
 
 # One chord per bar for bars 0..19, then the final C on the buzzer.
-CHORDS = (['F', 'G'] +
+CHORDS = (['G'] +
           ['C', 'Am', 'F', 'Em', 'F', 'C', 'D', 'G'] +
           ['C', 'Am', 'F', 'Em', 'F', 'C', 'G', 'C'] +
-          ['Dm', 'G'])
+          ['Dm', 'Dm', 'G'])
 CHORD_NOTES = {  # pad voicing (with the synthwave 7ths/9ths) and bass root
     'C': (['C4', 'E4', 'G4', 'B4'], 'C2'),
     'Am': (['A3', 'C4', 'E4', 'G4'], 'A1'),
@@ -340,12 +342,12 @@ def build_round():
                 add(drums, kick(0.9), tb); duck_at(tb)
             if b in (1, 3):
                 add(drums, snare(0.55), tb)
-            if not (bar == 1 and b >= 2):
+            if not (bar == 0 and b >= 2):
                 add(drums, hat(False, 0.16), tb + BEAT / 2, pan=0.3)
                 add(drums, hat(False, 0.08), tb, pan=0.3)
             if last10 and b == 3:
                 add(drums, hat(True, 0.12), tb + BEAT / 2, pan=0.3)
-        if bar == 1:  # snare pickup into the chorus
+        if bar == 0:  # snare pickup into the chorus
             for i, x in enumerate((2.5, 2.75, 3.0, 3.25, 3.5, 3.75)):
                 add(drums, snare(0.25 + 0.05 * i), t0 + x * BEAT)
         if bar == 19:  # roll into the buzzer
@@ -369,7 +371,7 @@ def build_round():
             accent = 1.0 if s % (steps // 4) == 0 else 0.6
             add(bells, sleigh_shake(accent * (0.55 if last10 else 0.35)), t0 + s * BAR / steps + random.uniform(-0.004, 0.004))
 
-    # Lead melody: chorus from bar 2, tag from bar 18
+    # Lead melody: chorus from bar 1, tag from bar 17
     def play(notes, start, doubled):
         t = start
         for n_, beats in notes:
@@ -380,8 +382,8 @@ def build_round():
                 if doubled(t):
                     add(lead, lead_note(m + 12, dur, 0.17), t, pan=0.15)
             t += beats * BEAT
-    play(CHORUS, 2 * BAR, lambda t: t >= 10 * BAR)
-    play(TAG, 18 * BAR, lambda t: True)
+    play(CHORUS, 1 * BAR, lambda t: t >= 9 * BAR)
+    play(TAG, 17 * BAR, lambda t: True)
 
     # Buzzer: the final C hit, then a tape-stop slide down (bullet time)
     tb = ROUND
