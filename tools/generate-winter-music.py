@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthwave Jingle Bells for the Winter Fly Hunt (draft).
+"""Synthwave Jingle Bells for the Winter Fly Hunt.
 
 Original synthesis, no samples. Jingle Bells (Pierpont, 1857) is public domain.
 
@@ -11,7 +11,8 @@ The round music IS the 40 s round: 120 BPM, 20 bars, starting on GO.
   bars 17-19  (34-40 s) tag "one horse open sleigh" twice, snare roll
   40.0 s                final hit on the buzzer, which tape-stops down (bullet time)
 
-Needs numpy (python-numpy). Writes into tools/out (not packaged):
+Needs numpy (python-numpy) to rebuild the music; the plugin itself does not.
+Writes into tools/out (not packaged):
   winter-round.wav     the 40 s round + final hit and tape stop
   winter-briefing.wav  8 s seamless loop of sleigh bells + pad for the briefing card
   preview.wav          briefing -> real countdown beeps -> round -> slowmo, for listening
@@ -35,7 +36,7 @@ BEAT = 60 / BPM
 BAR = 4 * BEAT
 HERE = Path(__file__).resolve().parent
 OUT = HERE / 'out'
-SOUNDS = Path.home() / 'Work/Projects/omarchy-plugins/blow-off-some-steam/sounds'
+SOUNDS = HERE.parent / 'sounds'
 rng = np.random.default_rng(1857)
 random.seed(1857)
 
