@@ -55,6 +55,8 @@ Panel {
       if (!root.opened) return
       doorAnimationEnabled = true
       doorsOpen = true
+      // Winter: sleigh bells as the present unwraps.
+      if (root.winter) { unwrapSound.stop(); unwrapSound.play() }
     })
   }
   function close() {
@@ -480,6 +482,13 @@ Panel {
       root.controller.hide()
       if (root.arena) Qt.callLater(function() { root.arena.arm(id) })
     }
+  }
+
+  RemoteSound {
+    audio: root.arena ? root.arena.audio : null
+    id: unwrapSound
+    source: Qt.resolvedUrl("sounds/drawer-jingle.wav")
+    volume: 0.3
   }
 
   RemoteSound {

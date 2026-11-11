@@ -40,12 +40,14 @@ ShellRoot {
   }
   Timer { id: prompt; interval: 50; onTriggered: {
     check(drawer.opened && drawer.doorsOpen, "doors open promptly without audio")
-    check(audio.plays === 0, "opening plays no sound")
+    // Only the winter edition's unwrap jingle plays on opening.
+    var opening = drawer.winter ? 1 : 0
+    check(audio.plays === opening, "opening plays only the unwrap jingle: " + audio.plays)
     // The sound button mutes quietly and answers with a sound when turned back on.
     drawer.toggleSound()
-    check(fake.soundMuted && audio.plays === 0, "muting plays nothing")
+    check(fake.soundMuted && audio.plays === opening, "muting plays nothing")
     drawer.toggleSound()
-    check(!fake.soundMuted && audio.plays === 1, "unmuting plays the hover sound")
+    check(!fake.soundMuted && audio.plays === opening + 1, "unmuting plays the hover sound")
     drawer.close()
     check(!drawer.doorsOpen, "closing shuts the doors")
     // Fly Hunt shows each weapon's best on its card and in the high scores list.
