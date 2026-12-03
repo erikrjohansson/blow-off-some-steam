@@ -16,11 +16,14 @@ Item {
   property int frame: 0
   property bool mirrored: false
   property bool golden: false
+  // Winter: the hunt's snowdrift. A falling piece lands in it and stays.
+  property var landing: null
+  readonly property real life: landing ? 3.5 : 1.2
   // Squash on impact for whole bodies: wide and flat, springing back in 0.14 s.
   readonly property real squash: side === 0 ? Math.max(0, 1 - age / 0.14) : 0
   z: 2
   visible: active
-  opacity: Math.min(1, Math.max(0, (1.2 - age) / 0.3))
+  opacity: Math.min(1, Math.max(0, (life - age) / 0.3))
   function start(px, py, angle, half, frozenFrame, flipped, isGolden) {
     x = px; y = py; rotation = 0; age = 0
     cutAngle = angle; side = half; frame = frozenFrame; mirrored = flipped; golden = !!isGolden
@@ -38,8 +41,9 @@ Item {
   function advance(dt) {
     if (!active) return
     age += dt
-    if (age >= 1.2) { active = false; return }
+    if (age >= life) { active = false; return }
     x += vx * dt; y += vy * dt; vy += 780 * dt; rotation += spin * dt
+    if (landing && vy > 0 && y >= landing.driftTop(x) - 2) { landing.land(piece); active = false }
   }
   Canvas {
     id: sprite

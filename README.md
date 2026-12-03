@@ -20,6 +20,10 @@ A playful Omarchy bar widget. Open the weapon case, pick one of six weapons, and
 - **Fly Hunt**: 40 seconds with one weapon. Quick kills build a ×5 combo, golden flies are worth ×3, and time's up ends in slow-motion bullet time for one last kill. Every weapon keeps its own high score and earns bronze to platinum medals.
 - **Destruction**: freezes the current monitor into a picture you can shoot holes in, cut with the saber, and blow apart. Windows fall when they break.
 
+## Winter edition
+
+Until early January the weapon case comes gift-wrapped under a cap of snow, and Fly Hunt goes festive: every fly wears a Santa hat that flies off when you hit it, snow falls through the round and piles up into a drift that buries the bodies, and the 40 seconds play to a synthwave Jingle Bells that ends on the buzzer. Scores count toward the same high scores and medals as the rest of the year. The winter look switches itself off on 8 January 2027.
+
 ## Controls
 
 | Input | Action |
@@ -58,7 +62,7 @@ Omarchy with Quickshell plugin support. Desktop capture uses `grim`, and sound u
 
 The five gun sprites are from [GUNS V1.01 by Arcade Island](https://arcadeisland.itch.io/guns-asset-pack-v1), used and modified under that page's terms. They are not covered by this plugin's MIT license. The fly sprite sheet was generated with OpenAI's image model and edited for this plugin; it is covered by the MIT license.
 
-The gun, explosion, window-break and splat sounds are edited from Pixabay downloads by Substancial, Red_Army_Soviet, Sovetsky_Rastov72, morganpurkis, jigokukarano_sisya, beetpro, m1a2t3z4 and Universfield, used under the [Pixabay Content License](https://pixabay.com/service/license-summary/). They are not covered by this plugin's MIT license. The lightsaber and Fly Hunt sounds are original and MIT. See [`sounds/README.md`](sounds/README.md) and [`assets/README.md`](assets/README.md) for details.
+The gun, explosion, window-break and splat sounds are edited from Pixabay downloads by Substancial, Red_Army_Soviet, Sovetsky_Rastov72, morganpurkis, jigokukarano_sisya, beetpro, m1a2t3z4 and Universfield, used under the [Pixabay Content License](https://pixabay.com/service/license-summary/). They are not covered by this plugin's MIT license. The lightsaber, Fly Hunt and winter sounds are original and MIT; the winter round music is an original synthesized arrangement of Jingle Bells (James Lord Pierpont, 1857), which is in the public domain. See [`sounds/README.md`](sounds/README.md) and [`assets/README.md`](assets/README.md) for details.
 
 ## Development
 

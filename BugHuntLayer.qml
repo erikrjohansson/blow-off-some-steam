@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Effects
 import "FlyRound.js" as Rules
 import "SaberGeometry.js" as Saber
+import "Season.js" as Season
+import "HatArt.js" as HatArt
 
 Item {
   id: hunt
@@ -84,6 +86,20 @@ Item {
     countdownCue()
     countdownText.pop()
   }
+  // Winter edition: sleigh bells loop on the briefing card and countdown; at GO
+  // the 40 s round music starts with the round clock, so its last note and
+  // tape stop land on the buzzer (tools/generate-winter-music.py).
+  readonly property bool winter: Season.winter
+  readonly property bool waitingMusic: winter && (briefing || countingDown)
+  onWaitingMusicChanged: if (waitingMusic) { briefingMusic.stop(); briefingMusic.play() } else briefingMusic.stop()
+  // Sound turned back on while waiting: the new worker starts the loop again.
+  Connections {
+    target: hunt.arena.audio
+    ignoreUnknownSignals: true
+    function onActiveChanged() { if (hunt.arena.audio.active && hunt.waitingMusic) { briefingMusic.stop(); briefingMusic.play() } }
+  }
+  RemoteSound { id: briefingMusic; audio: hunt.arena.audio; source: Qt.resolvedUrl("sounds/winter-briefing.wav"); volume: 0.75; loops: -2 }
+  RemoteSound { id: roundMusic; audio: hunt.arena.audio; source: Qt.resolvedUrl("sounds/winter-round.mp3"); music: true; volume: 0.75 }
   // A beep on 3 · 2 · 1 and a higher, longer one on GO.
   function countdownCue() {
     var cue = countdownStep > 0 ? countdownBeep : countdownGo
@@ -101,6 +117,7 @@ Item {
       if (hunt.countdownStep === 0) {
         hunt.round = Rules.fresh(Date.now(), hunt.weapon)
         hunt.countingDown = false
+        if (hunt.winter) { roundMusic.stop(); roundMusic.play() }
       }
       if (hunt.countdownStep < 0) { stop(); return }
       hunt.countdownCue()
@@ -217,6 +234,7 @@ Item {
     // A round left in bullet time still counts.
     if (!finished && (lastShot || ending)) saveRound()
     arena.clearRoundEffects()
+    roundMusic.stop()
     round = Rules.fresh(Date.now(), weapon)
     score = 0; kills = 0; combo = 0; bestCombo = 0
     secondsLeft = Rules.roundSeconds; personalBest = false; previousBest = null
@@ -236,6 +254,8 @@ Item {
     medal = -1; previousMedal = -1; nextMedal = null
     medalCoin.opacity = 0; medalCoin.shine = -1
     for (var w = 0; w < wings.count; w++) wings.itemAt(w).active = false
+    for (var h = 0; h < fallingHats.count; h++) fallingHats.itemAt(h).active = false
+    clearDrift()
     for (var g = 0; g < coins.count; g++) coins.itemAt(g).active = false
     for (var p = 0; p < sparkles.count; p++) sparkles.itemAt(p).active = false
     for (var c = 0; c < confetti.count; c++) confetti.itemAt(c).active = false
@@ -333,7 +353,186 @@ Item {
     }
     return struck
   }
-  Repeater { id: fragments; model: 32; delegate: FlyFragment { transform: worldShake } }
+  // Winter: snow falls over the play area, behind the flies, on a shared clock
+  // advanced with the world (it slows in bullet time and holds on hit-stop).
+  // Three depth layers of still flakes; only the layers move (a per-flake
+  // binding cost ~9 % of a core at 120 Hz). Each layer holds its flakes twice,
+  // one wrap apart, so the fall loops seamlessly.
+  property real snowTime: 0
+  Repeater {
+    model: hunt.winter ? 3 : 0
+    Item {
+      id: snowLayer
+      required property int index
+      readonly property real depth: [0.35, 0.65, 1.0][index]
+      readonly property int flakes: [30, 24, 16][index]
+      readonly property real wrap: hunt.height + 20
+      readonly property real fall: 35 + 75 * depth
+      width: hunt.width; height: wrap * 2
+      x: 16 * depth * Math.sin(hunt.snowTime * (0.45 + 0.25 * index) + index * 2.1)
+      y: (hunt.snowTime * fall) % wrap - wrap - 10
+      Repeater {
+        model: snowLayer.flakes * 2
+        Rectangle {
+          required property int index
+          readonly property int n: index % snowLayer.flakes
+          readonly property real size: (1.5 + 3 * snowLayer.depth) * (0.8 + 0.4 * ((n * 29) % 7) / 6)
+          width: size; height: size; radius: size / 2
+          color: "#ffffff"
+          opacity: 0.22 + 0.5 * snowLayer.depth
+          x: (((n * 37 + snowLayer.index * 13) % snowLayer.flakes) + ((n * 53) % 11) / 11) / snowLayer.flakes * hunt.width
+          y: (((n * 61 + snowLayer.index * 7) % snowLayer.flakes) + ((n * 17) % 13) / 13) / snowLayer.flakes * snowLayer.wrap
+             + (index >= snowLayer.flakes ? snowLayer.wrap : 0)
+        }
+      }
+    }
+  }
+
+  Repeater { id: fragments; model: 32; delegate: FlyFragment { transform: worldShake; landing: hunt.winter ? hunt : null } }
+
+  // Winter: a snowdrift along the bottom that rises with every kill. Bodies
+  // and hats land in it and are slowly buried by the snow that follows.
+  // It rises a step every third kill, so it repaints a third as often.
+  readonly property real driftBase: winter ? 14 + Math.min(70, Math.floor(kills / 3) * 3.3) : 0
+  // Flies keep above it.
+  readonly property real driftClear: winter ? driftBase * 1.3 : 0
+  function driftTop(px) {
+    if (!winter) return 1e9
+    return height - driftBase * (1 + 0.18 * Math.sin(px / 97) + 0.12 * Math.sin(px / 41 + 1.7))
+  }
+  property var drifted: []
+  onDriftBaseChanged: if (winter) drift.requestPaint()
+  function land(piece) {
+    keep({ hat: false, x: piece.x, y: piece.y + 5, rotation: piece.rotation, frame: piece.frame,
+           mirrored: piece.mirrored, side: piece.side, cut: piece.cutAngle, golden: piece.golden })
+  }
+  function landHat(px, py, rotation, facing, gold) {
+    keep({ hat: true, x: px, y: py + 3, rotation: rotation, facing: facing, gold: gold })
+  }
+  function keep(entry) {
+    drifted.push(entry)
+    if (drifted.length > 160) drifted.shift()
+    var layer = entry.golden ? buriedGold : buried
+    layer.pending.push(entry)
+    layer.requestPaint()
+  }
+  function clearDrift() {
+    drifted = []
+    buried.pending = []; buried.full = true
+    buriedGold.pending = []; buriedGold.full = true
+    buried.requestPaint(); buriedGold.requestPaint(); drift.requestPaint()
+  }
+  // What landed in the drift. Painting the whole pile on every kill stalled
+  // frames (~40 ms each), so this layer only adds the newest arrivals and is
+  // redrawn in full only when cleared or resized. The drift covers it.
+  BuriedLayer { id: buried }
+  // Golden bodies get their own layer, so the gold tint (source-atop) only
+  // touches gold underneath, as the flying pieces' colorize does.
+  BuriedLayer { id: buriedGold; golden: true; z: 2.41 }
+  component BuriedLayer: Canvas {
+    property bool golden: false
+    visible: hunt.winter
+    z: 2.4
+    transform: worldShake
+    renderStrategy: Canvas.Threaded
+    x: 0; y: drift.y; width: hunt.width; height: drift.height
+    property var pending: []
+    property bool full: true
+    readonly property url sheet: Qt.resolvedUrl("assets/fly-spritesheet.png")
+    Component.onCompleted: if (hunt.winter) loadImage(sheet)
+    onImageLoaded: { full = true; requestPaint() }
+    onWidthChanged: { full = true; requestPaint() }
+    onHeightChanged: { full = true; requestPaint() }
+    onPaint: {
+      var c = getContext("2d"), off = y
+      if (!hunt.winter || !isImageLoaded(sheet)) return
+      var items = pending
+      if (full) {
+        c.clearRect(0, 0, width, height)
+        var mine = golden
+        items = hunt.drifted.filter(function(d) { return !!d.golden === mine })
+        full = false
+      }
+      pending = []
+      for (var i = 0; i < items.length; i++) {
+        var d = items[i]
+        c.save()
+        c.translate(d.x, d.y - off)
+        c.rotate(d.rotation * Math.PI / 180)
+        if (d.hat) {
+          c.scale(-d.facing, 1)
+          c.translate(-9, -7)
+          HatArt.paint(c, 18, 14, d.gold ? HatArt.goldRed : HatArt.red, d.gold ? HatArt.goldShade : HatArt.shade, HatArt.fur, HatArt.furShade)
+        } else {
+          // As FlyFragment draws it: a saber half keeps its side of the cut.
+          c.translate(0, -6)
+          if (d.side !== 0) {
+            c.rotate(d.cut)
+            c.beginPath(); c.rect(-160, d.side > 0 ? 0 : -160, 320, 160); c.clip()
+            c.rotate(-d.cut)
+          }
+          c.translate(0, 6)
+          c.scale(d.mirrored ? -1 : 1, 1)
+          c.drawImage(sheet, (d.frame % 4) * 443, Math.floor(d.frame / 4) * 443, 443, 443, -44, -54, 80, 80)
+          if (golden) {
+            c.globalCompositeOperation = "source-atop"
+            c.fillStyle = "rgba(255, 192, 46, 0.72)"
+            c.fillRect(-44, -54, 80, 80)
+          }
+        }
+        c.restore()
+      }
+    }
+  }
+  Canvas {
+    id: drift
+    visible: hunt.winter
+    z: 2.5
+    transform: worldShake
+    renderStrategy: Canvas.Threaded
+    readonly property real reach: 170
+    x: 0; y: hunt.height - reach; width: hunt.width; height: reach
+    onWidthChanged: requestPaint()
+    onPaint: {
+      var c = getContext("2d"), w = width, off = y
+      c.reset()
+      if (!hunt.winter) return
+      // The drift over the pile: soft white with a cool shade at the bottom.
+      var surface = []
+      for (var x = 0; x <= w + 8; x += 8) surface.push([x, hunt.driftTop(x) - off])
+      // A soft shadow and a thin cool rim just above the crest keep the drift
+      // readable on bright or snowy wallpapers; the fill covers their lower half.
+      c.lineJoin = "round"
+      c.strokeStyle = "rgba(30, 45, 80, 0.14)"; c.lineWidth = 9
+      c.beginPath()
+      for (var a = 0; a < surface.length; a++) c.lineTo(surface[a][0], surface[a][1])
+      c.stroke()
+      c.strokeStyle = "rgba(55, 75, 120, 0.55)"; c.lineWidth = 3.5
+      c.stroke()
+      var snow = c.createLinearGradient(0, height - hunt.driftBase * 1.3, 0, height)
+      snow.addColorStop(0, "#f8fbff"); snow.addColorStop(1, "#c9d7ea")
+      c.fillStyle = snow
+      c.beginPath(); c.moveTo(0, height)
+      for (var s = 0; s < surface.length; s++) c.lineTo(surface[s][0], surface[s][1])
+      c.lineTo(w, height); c.closePath(); c.fill()
+      // A bright crest and a faint blue shadow under it.
+      c.lineJoin = "round"
+      c.strokeStyle = "rgba(150, 175, 210, 0.35)"; c.lineWidth = 4
+      c.beginPath()
+      for (var t = 0; t < surface.length; t++) c.lineTo(surface[t][0], surface[t][1] + 4)
+      c.stroke()
+      c.strokeStyle = "rgba(255, 255, 255, 0.95)"; c.lineWidth = 1.5
+      c.beginPath()
+      for (var u = 0; u < surface.length; u++) c.lineTo(surface[u][0], surface[u][1])
+      c.stroke()
+      // A few glints.
+      c.fillStyle = "rgba(255, 255, 255, 0.9)"
+      for (var g = 0; g < w; g += 37) {
+        var gx = g + 17 * Math.sin(g * 1.3), gy = hunt.driftTop(gx) - off + 6 + ((g * 7) % 23)
+        if (gy < height - 2) { c.beginPath(); c.arc(gx, gy, 0.9, 0, Math.PI * 2); c.fill() }
+      }
+    }
+  }
 
   // A shot or blast sends the body tumbling along the hit (blasts fling it
   // hard), and every kill sheds both wings, which flutter down like leaves.
@@ -352,6 +551,66 @@ Item {
     for (var side = -1; side <= 1; side += 2) {
       wings.itemAt(wingCursor).start(fly.x + side * 9, fly.y - 14, side, heading, fly.golden)
       wingCursor = (wingCursor + 1) % wings.count
+    }
+    // Winter: the Santa hat pops off the head and drifts down on its own.
+    if (winter) {
+      var dir = fly.facingLeft ? -1 : 1
+      fallingHats.itemAt(hatCursor).start(fly.x + dir * 13, fly.y - 22, dir, heading, fly.golden, source === "blast")
+      hatCursor = (hatCursor + 1) % fallingHats.count
+    }
+  }
+  property int hatCursor: 0
+  Repeater {
+    id: fallingHats
+    model: hunt.winter ? 8 : 0
+    delegate: Item {
+      id: fallingHat
+      objectName: "fallingHat"
+      property bool active: false
+      property real vx: 0
+      property real vy: 0
+      property real age: 0
+      property real spin: 0
+      property real phase: 0
+      property int facing: 1
+      // A hat ends in the drift or off screen; life is only a safety net.
+      readonly property real life: 6
+      visible: active
+      transform: worldShake
+      z: 3
+      opacity: Math.max(0, Math.min(1, (life - age) / 0.4))
+      function start(px, py, dir, heading, golden, blast) {
+        x = px; y = py; age = 0; facing = dir; rotation = 0
+        hatArt.gold = !!golden
+        // Up and backwards off the head, pushed a little along the hit.
+        vx = -dir * (60 + Math.random() * 80) + Math.cos(heading) * (blast ? 260 : 70)
+        vy = -(260 + Math.random() * 140) + Math.sin(heading) * (blast ? 160 : 40)
+        spin = -dir * (140 + Math.random() * 220) * (blast ? 2.5 : 1)
+        phase = Math.random() * 6.28
+        active = true
+      }
+      function advance(dt) {
+        if (!active) return
+        age += dt
+        if (age >= life) { active = false; return }
+        // Felt is light: drag, soft gravity and a sway once it starts to fall.
+        vx *= Math.exp(-dt * 1.8); vy = vy * Math.exp(-dt * 1.4) + 620 * dt
+        var sway = vy > 0 ? Math.sin(age * 7 + phase) * 55 : 0
+        x += (vx + sway) * dt; y += vy * dt
+        if (y > hunt.height + 30 || x < -40 || x > hunt.width + 40) { active = false; return }
+        spin *= Math.exp(-dt * 1.2)
+        rotation += spin * dt
+        if (vy > 0 && y >= hunt.driftTop(x) - 3) {
+          hunt.landHat(x, y, rotation, facing, hatArt.gold)
+          active = false
+        }
+      }
+      SantaHat {
+        id: hatArt
+        width: 18; height: 14
+        x: -width / 2; y: -height / 2
+        transform: Scale { origin.x: 9; xScale: -fallingHat.facing }
+      }
     }
   }
   Repeater {
@@ -556,11 +815,13 @@ Item {
       hunt.trauma = Math.max(0, hunt.trauma - dt * 2.2)
       if (hunt.hitStop > 0) { hunt.hitStop = Math.max(0, hunt.hitStop - dt); return }
       hunt.wingTime += dt
+      hunt.snowTime += dt
       hunt.comboLeft = hunt.combo > 0 && hunt.round.lastKill !== null
         ? Math.max(0, 1 - (Math.min(Date.now(), hunt.round.deadline) - hunt.round.lastKill) / Rules.comboWindow(hunt.round.combo)) : 0
       for (var j = 0; j < fragments.count; j++) fragments.itemAt(j).advance(dt)
       for (var k = 0; k < droplets.count; k++) droplets.itemAt(k).advance(dt)
       for (var w = 0; w < wings.count; w++) wings.itemAt(w).advance(dt)
+      for (var h = 0; h < fallingHats.count; h++) fallingHats.itemAt(h).advance(dt)
       for (var g = 0; g < coins.count; g++) coins.itemAt(g).advance(dt)
       for (var p = 0; p < sparkles.count; p++) sparkles.itemAt(p).advance(dt)
       if (!hunt.ending && !hunt.acceptHits()) return
@@ -610,7 +871,7 @@ Item {
         splatFade.stop(); splat.opacity = 0
       }
       function randomX() { return Math.min(hunt.width / 2, 65) + Math.random() * Math.max(0, hunt.width - 130) }
-      function randomY() { return Math.min(hunt.height / 2, 65) + Math.random() * Math.max(0, hunt.height - 130) }
+      function randomY() { return Math.min(hunt.height / 2, 65) + Math.random() * Math.max(0, hunt.height - 130 - hunt.driftClear) }
       function chooseDestination() {
         destinationX = randomX(); destinationY = randomY()
         // A golden fly darts: it picks a new spot two to three times as often.
@@ -687,7 +948,7 @@ Item {
         vx += (dx / Math.max(1, distance) * speed - vx) * blend
         vy += (dy / Math.max(1, distance) * speed - vy) * blend
         x += vx * dt; y += vy * dt
-        var minX = 35, maxX = Math.max(35, hunt.width - 35), minY = 45, maxY = Math.max(45, hunt.height - 35)
+        var minX = 35, maxX = Math.max(35, hunt.width - 35), minY = 45, maxY = Math.max(45, hunt.height - 35 - hunt.driftClear)
         if (entering && x >= minX && x <= maxX && y >= minY && y <= maxY) entering = false
         if (!entering && !leaving) {
           x = Math.max(minX, Math.min(maxX, x))
@@ -746,6 +1007,27 @@ Item {
         rotation: fly.wobble
         opacity: 1
         transform: Scale { origin.x: 44; origin.y: 54; xScale: fly.facingLeft ? -1 : 1 }
+      }
+
+      // Winter: a Santa hat on the head (gold on a golden fly). It sits in the
+      // sprite's own 80 px frame so it turns, flips and tumbles with the fly,
+      // and follows the head as it bobs with each wing-beat frame (eye centres
+      // measured from the sprite sheet), its brim tilted along the head.
+      readonly property var headX: [59.1, 62.4, 61.8, 59.2, 61.6, 63.7, 62.5, 59.4]
+      Item {
+        visible: hunt.winter && fly.alive
+        x: -44; y: -54; width: 80; height: 80
+        rotation: fly.wobble
+        transform: Scale { origin.x: 44; origin.y: 54; xScale: fly.facingLeft ? -1 : 1 }
+        SantaHat {
+          gold: fly.golden
+          width: 18; height: 14
+          x: fly.headX[fly.frame()] - 3.5 - width * 0.47
+          y: 42.5 - height * 0.85
+          rotation: 22
+          // Drooping back, towards the tail.
+          transform: Scale { origin.x: 9; xScale: -1 }
+        }
       }
 
       Canvas {
@@ -1390,7 +1672,7 @@ Item {
       id: briefingColumn
       anchors.centerIn: parent
       width: parent.width - 56; spacing: 14
-      Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "FLY HUNT"; color: hunt.ui.accent; font.family: hunt.ui.fontFamily; font.pixelSize: 34; font.bold: true; font.letterSpacing: 2 }
+      Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: hunt.winter ? "WINTER FLY HUNT" : "FLY HUNT"; color: hunt.ui.accent; font.family: hunt.ui.fontFamily; font.pixelSize: 34; font.bold: true; font.letterSpacing: 2 }
       Text {
         readonly property var best: hunt.arena.flyRecords.bests[hunt.weapon]
         readonly property string weaponName: hunt.arena.weaponName || hunt.arena.weaponNames([hunt.weapon])

@@ -2,6 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Ui
 import "FlyRound.js" as Rules
+import "Season.js" as Season
 
 Panel {
   id: root
@@ -25,7 +26,7 @@ Panel {
   readonly property var modes: [
     { id: "free", label: "Free play", detail: "no goal, just steam" },
     { id: "targets", label: "Targets", detail: "roaming bullseye" },
-    { id: "hunt", label: "Fly Hunt", detail: "40 s · one weapon" },
+    { id: "hunt", label: "Fly Hunt", detail: Season.winter ? "40 s · winter edition" : "40 s · one weapon" },
     { id: "destruction", label: "Destruction", detail: "wreck a frozen desktop" }
   ]
   readonly property var weaponTitles: [
@@ -37,6 +38,11 @@ Panel {
   readonly property color foreground: bar ? bar.foreground : Color.foreground
   readonly property color accent: Color.accent
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  // Winter edition (Season.js): gift-wrapped cabinet, snow and a Santa hat on the title.
+  readonly property bool winter: Season.winter
+  readonly property color ribbonGold: "#f2c14e"
+  readonly property color ribbonLight: "#ffe39a"
+  readonly property color ribbonDark: "#b9852b"
 
   function open() {
     cabinetScroll.contentY = 0
@@ -49,6 +55,8 @@ Panel {
       if (!root.opened) return
       doorAnimationEnabled = true
       doorsOpen = true
+      // Winter: sleigh bells as the present unwraps.
+      if (root.winter) { unwrapSound.stop(); unwrapSound.play() }
     })
   }
   function close() {
@@ -282,6 +290,7 @@ Panel {
     }
 
     Rectangle {
+      visible: !root.winter
       anchors.fill: parent
       anchors.margins: Style.space(10)
       color: "transparent"
@@ -291,7 +300,7 @@ Panel {
     }
 
     Repeater {
-      model: 4
+      model: root.winter ? 0 : 4
       Rectangle {
         required property int index
         x: (index + 1) * door.width / 5
@@ -308,6 +317,7 @@ Panel {
       width: Style.space(10)
       height: Style.space(10)
       radius: width / 2
+      visible: !root.winter
       x: door.leftDoor ? door.width - width - Style.space(9) : Style.space(9)
       anchors.verticalCenter: parent.verticalCenter
       color: root.accent
@@ -315,11 +325,151 @@ Panel {
       border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.65)
     }
 
+    // Winter: the doors are wrapping paper tied with a gold ribbon. Each door
+    // carries half the ribbon and half the bow, so opening the cabinet unwraps it.
+    Loader {
+      anchors.fill: parent
+      active: root.winter
+      sourceComponent: Item {
+        readonly property real band: Style.space(12)
+        Canvas {
+          // Faint snowflakes printed on the paper, in the theme's text colour.
+          anchors.fill: parent
+          anchors.margins: 3
+          property color ink: root.foreground
+          onInkChanged: requestPaint()
+          onWidthChanged: requestPaint()
+          onHeightChanged: requestPaint()
+          onPaint: {
+            var c = getContext("2d"), step = Style.space(22)
+            c.reset()
+            c.strokeStyle = Qt.rgba(ink.r, ink.g, ink.b, 0.16)
+            c.lineWidth = 1.2; c.lineCap = "round"
+            for (var row = 0; row * step < height + step; row++) {
+              for (var col = 0; col * step < width + step; col++) {
+                var cx = col * step + (row % 2 ? step / 2 : 0) + (door.leftDoor ? 0 : step / 4)
+                var cy = row * step + step / 2, r = Style.space(row % 2 ? 3 : 4)
+                for (var arm = 0; arm < 3; arm++) {
+                  var a = arm * Math.PI / 3
+                  c.beginPath()
+                  c.moveTo(cx - r * Math.cos(a), cy - r * Math.sin(a))
+                  c.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a))
+                  c.stroke()
+                }
+              }
+            }
+          }
+        }
+        // Ribbon across the door.
+        Rectangle {
+          width: parent.width; height: parent.band
+          anchors.verticalCenter: parent.verticalCenter
+          gradient: Gradient {
+            GradientStop { position: 0; color: root.ribbonDark }
+            GradientStop { position: 0.45; color: root.ribbonLight }
+            GradientStop { position: 1; color: root.ribbonDark }
+          }
+        }
+        // Half of the ribbon down the seam.
+        Rectangle {
+          x: door.leftDoor ? parent.width - width : 0
+          width: parent.band / 2; height: parent.height
+          gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: door.leftDoor ? root.ribbonDark : root.ribbonLight }
+            GradientStop { position: 1; color: door.leftDoor ? root.ribbonLight : root.ribbonDark }
+          }
+        }
+        // Half of the bow, drawn for the left door and mirrored for the right.
+        Canvas {
+          id: bow
+          width: Style.space(54); height: Style.space(62)
+          x: door.leftDoor ? parent.width - width : 0
+          y: parent.height / 2 - height * 0.42
+          transform: Scale { origin.x: bow.width / 2; xScale: door.leftDoor ? 1 : -1 }
+          onWidthChanged: requestPaint()
+          onPaint: {
+            var c = getContext("2d"), w = width, h = height, cy = h * 0.42
+            c.reset()
+            c.lineJoin = "round"; c.lineWidth = 1.4
+            c.strokeStyle = root.ribbonDark
+            // Tail, with a V-notched end.
+            c.fillStyle = root.ribbonGold
+            c.beginPath()
+            c.moveTo(w, cy); c.lineTo(w - w * 0.20, cy)
+            c.lineTo(w - w * 0.62, h * 0.96); c.lineTo(w - w * 0.48, h * 0.86)
+            c.lineTo(w - w * 0.36, h * 0.99); c.lineTo(w, cy + h * 0.08)
+            c.closePath(); c.fill(); c.stroke()
+            // Loop.
+            var loop = c.createLinearGradient(0, cy - h * 0.3, 0, cy + h * 0.2)
+            loop.addColorStop(0, root.ribbonLight); loop.addColorStop(1, root.ribbonGold)
+            c.fillStyle = loop
+            c.beginPath()
+            c.moveTo(w, cy)
+            c.bezierCurveTo(w * 0.62, cy - h * 0.46, w * 0.02, cy - h * 0.36, w * 0.06, cy - h * 0.04)
+            c.bezierCurveTo(w * 0.08, cy + h * 0.20, w * 0.60, cy + h * 0.16, w, cy)
+            c.closePath(); c.fill(); c.stroke()
+            // The loop's inside fold.
+            c.fillStyle = root.ribbonDark
+            c.beginPath()
+            c.moveTo(w * 0.92, cy)
+            c.bezierCurveTo(w * 0.64, cy - h * 0.20, w * 0.30, cy - h * 0.18, w * 0.26, cy - h * 0.04)
+            c.bezierCurveTo(w * 0.40, cy + h * 0.04, w * 0.70, cy + h * 0.04, w * 0.92, cy)
+            c.fill()
+            // Half of the knot.
+            var k = w * 0.20
+            c.fillStyle = root.ribbonGold
+            c.beginPath()
+            c.moveTo(w, cy - h * 0.11)
+            c.quadraticCurveTo(w - k, cy - h * 0.12, w - k, cy)
+            c.quadraticCurveTo(w - k, cy + h * 0.12, w, cy + h * 0.11)
+            c.closePath(); c.fill(); c.stroke()
+          }
+        }
+      }
+    }
+
     MouseArea {
       anchors.fill: parent
       acceptedButtons: Qt.AllButtons
       hoverEnabled: true
       cursorShape: Qt.ArrowCursor
+    }
+  }
+
+  // Winter: snow lying on top of the cabinet, with a few icicles over the doors.
+  component SnowCap: Canvas {
+    readonly property real ledge: Style.space(7)
+    height: ledge + Style.space(18)
+    onWidthChanged: requestPaint()
+    onPaint: {
+      var c = getContext("2d"), w = width, base = ledge + 5
+      c.reset()
+      function top(x) {
+        var edge = Math.min(1, Math.min(x, w - x) / 14)
+        var bump = 3 + 1.6 * Math.sin(x / 23) + 1.2 * Math.sin(x / 9 + 1.3) + 0.7 * Math.sin(x / 5.1 + 2)
+        return ledge + 1 - bump * edge * edge
+      }
+      // Icicles first, so the snow covers their roots.
+      var icicles = [[0.08, 9], [0.17, 5], [0.29, 12], [0.41, 6], [0.56, 10], [0.68, 5], [0.79, 13], [0.91, 7]]
+      for (var i = 0; i < icicles.length; i++) {
+        var x = icicles[i][0] * w, len = Style.space(icicles[i][1])
+        var g = c.createLinearGradient(0, base, 0, base + len)
+        g.addColorStop(0, "rgba(236, 245, 255, 0.95)"); g.addColorStop(1, "rgba(200, 225, 255, 0.35)")
+        c.fillStyle = g
+        c.beginPath(); c.moveTo(x - 3, base - 1); c.lineTo(x + 3, base - 1); c.lineTo(x + 0.4, base + len); c.closePath(); c.fill()
+      }
+      // Soft shadow line, then the drift itself.
+      c.fillStyle = "rgba(150, 170, 200, 0.55)"
+      c.beginPath(); c.moveTo(1, base - 1)
+      for (var sx = 1; sx <= w - 1; sx += 2) c.lineTo(sx, base + 1.5 + 0.8 * Math.sin(sx / 7))
+      c.lineTo(w - 1, base - 1); c.closePath(); c.fill()
+      var snow = c.createLinearGradient(0, ledge - 6, 0, base)
+      snow.addColorStop(0, "#ffffff"); snow.addColorStop(1, "#dfe8f4")
+      c.fillStyle = snow
+      c.beginPath(); c.moveTo(0, base)
+      for (var tx = 0; tx <= w; tx += 2) c.lineTo(tx, top(tx))
+      c.lineTo(w, base); c.closePath(); c.fill()
     }
   }
 
@@ -334,6 +484,13 @@ Panel {
       root.controller.hide()
       if (root.arena) Qt.callLater(function() { root.arena.arm(id) })
     }
+  }
+
+  RemoteSound {
+    audio: root.arena ? root.arena.audio : null
+    id: unwrapSound
+    source: Qt.resolvedUrl("sounds/drawer-jingle.wav")
+    volume: 0.3
   }
 
   RemoteSound {
@@ -360,6 +517,28 @@ Panel {
       onCloseRequested: root.helpOpen ? root.toggleHelp() : root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
 
+      Item {
+        id: snowfall
+        anchors.fill: parent
+        visible: root.winter
+        // One shared clock; every flake loops a whole number of times per minute,
+        // so the loop is seamless.
+        property real clock: 0
+        NumberAnimation on clock { from: 0; to: 1; duration: 60000; loops: Animation.Infinite; running: root.winter && root.opened }
+        Repeater {
+          model: root.winter ? 18 : 0
+          Rectangle {
+            required property int index
+            readonly property real seed: ((index * 37) % 18) / 18 + index * 0.013
+            readonly property int speed: 4 + index % 5
+            width: 2 + index % 3; height: width; radius: width / 2
+            color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.16 + 0.08 * (index % 3))
+            x: ((seed * 1.7) % 1) * snowfall.width + Style.space(6) * Math.sin(2 * Math.PI * (snowfall.clock * 3 + seed))
+            y: ((snowfall.clock * speed + seed) % 1) * (snowfall.height + 20) - 10
+          }
+        }
+      }
+
       Flickable {
         id: cabinetScroll
         anchors.fill: parent
@@ -382,6 +561,7 @@ Panel {
               anchors.right: headerIcons.left
               anchors.rightMargin: Style.space(8)
               spacing: Style.space(2)
+              topPadding: root.winter ? Style.space(9) : 0
               Text {
                 id: title
                 text: root.helpOpen ? "HOW TO PLAY" : "BLOW OFF SOME STEAM"
@@ -390,11 +570,17 @@ Panel {
                 font.pixelSize: Style.font.heading
                 font.bold: true
                 font.letterSpacing: 1.5
+                SantaHat {
+                  visible: root.winter && !root.helpOpen
+                  width: Math.round(title.font.pixelSize * 1.25); height: Math.round(title.font.pixelSize * 1.0)
+                  x: -width * 0.22; y: title.height * 0.30 - height
+                  rotation: -16
+                }
               }
               // The tagline never changes; each section says what to do in it.
               Text {
                 visible: !root.helpOpen
-                text: "Stress relief, now with\nrockets and lightsabers"
+                text: root.winter ? "Stress relief, now with\nSanta hats and sleigh bells" : "Stress relief, now with\nrockets and lightsabers"
                 color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.55)
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
@@ -538,7 +724,6 @@ Panel {
               visible: !root.recordsTab
               width: parent.width
               height: weaponGrid.implicitHeight + Style.space(20)
-              clip: true
 
               Rectangle {
                 anchors.fill: parent
@@ -548,6 +733,10 @@ Panel {
                 radius: 5
               }
 
+              // The doors slide out of this clipped doorway; the snow sits outside it.
+              Item {
+              anchors.fill: parent
+              clip: true
               Column {
                 id: weaponGrid
                 anchors.fill: parent
@@ -576,6 +765,7 @@ Panel {
 
               WardrobeDoor { leftDoor: true }
               WardrobeDoor { leftDoor: false }
+              }
 
               Rectangle {
                 anchors.fill: parent
@@ -584,6 +774,13 @@ Panel {
                 border.width: 4
                 border.color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.34)
                 radius: 5
+              }
+              Loader {
+                active: root.winter
+                z: 40
+                width: parent.width
+                y: -Style.space(7)
+                sourceComponent: SnowCap { width: wardrobe.width }
               }
             }
             Text {
@@ -608,7 +805,7 @@ Panel {
             SectionTitle { ui: root; text: "GAME MODES"; topPadding: Style.space(6) }
             HelpRow { ui: root; key: "Free play"; value: "No goal. Just steam." }
             HelpRow { ui: root; key: "Targets"; value: "Hit the roaming bullseye." }
-            HelpRow { ui: root; key: "Fly Hunt"; value: "40 seconds, one weapon. Quick kills build a ×5 combo, golden flies are worth ×3, and time's up ends in bullet time. Each weapon has its own bronze-to-platinum medal scores." }
+            HelpRow { ui: root; key: "Fly Hunt"; value: "40 seconds, one weapon. Quick kills build a ×5 combo, golden flies are worth ×3, and time's up ends in bullet time. Each weapon has its own bronze-to-platinum medal scores." + (root.winter ? " Until early January the flies wear Santa hats, the snow piles up as they fall, and the round plays to Jingle Bells." : "") }
             HelpRow { ui: root; key: "Destruction"; value: "Shoot, slice and blow up a frozen snapshot of your desktop." }
             Text {
               anchors.horizontalCenter: parent.horizontalCenter
