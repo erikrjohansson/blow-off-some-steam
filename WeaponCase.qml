@@ -670,7 +670,7 @@ Panel {
                     Text {
                       text: scoreRow.best ? scoreRow.best.kills + " flies · " + new Date(scoreRow.best.date).toLocaleDateString(Qt.locale(), Locale.ShortFormat) : "No completed hunt yet"
                       color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.5)
-                      font.family: root.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 2)
+                      font.family: root.fontFamily; font.pixelSize: Math.min(Style.font.caption, Math.max(9, Style.font.caption - 2))
                     }
                   }
                   Text {
@@ -702,7 +702,7 @@ Panel {
                   Column {
                     anchors.centerIn: parent
                     Text { anchors.horizontalCenter: parent.horizontalCenter; text: modeButton.modelData.label; color: modeButton.selected ? root.accent : root.foreground; font.family: root.fontFamily; font.pixelSize: Style.font.caption; font.bold: true }
-                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modeButton.modelData.detail; color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.5); font.family: root.fontFamily; font.pixelSize: Math.max(9, Style.font.caption - 2) }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modeButton.modelData.detail; color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.5); font.family: root.fontFamily; font.pixelSize: Math.min(Style.font.caption, Math.max(9, Style.font.caption - 2)) }
                   }
                 }
               }
