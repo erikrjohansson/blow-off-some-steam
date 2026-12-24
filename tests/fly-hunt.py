@@ -137,6 +137,38 @@ with tempfile.TemporaryDirectory(prefix="steam-fly-test-") as folder:
         console.log("RELOAD_OK"); Qt.quit()
       } }
     }''', "RELOAD_OK")
+    # Two monitors, two copies: a round from either keeps the other's, and a
+    # mute on one reaches the other.
+    run('''ShellRoot {
+      Steam.FlyRecords { id: left }
+      Steam.FlyRecords { id: right }
+      Steam.Preferences { id: leftSettings }
+      Steam.Preferences { id: rightSettings }
+      function check(ok, message) { if (!ok) throw new Error(message) }
+      function round(weapon, score) {
+        return { score: score, kills: 5, bestCombo: 2, weapons: [weapon], weapon: weapon, seconds: 40, date: new Date().toISOString() }
+      }
+      Timer { interval: 300; running: true; onTriggered: {
+        check(left.ready && right.ready && leftSettings.ready && rightSettings.ready, "all loaded")
+        left.add(round("ak47", 9000))
+        check(left.bests.ak47.score === 9000, "shown at once")
+        leftSettings.setMuted(true)
+        second.start()
+      } }
+      Timer { id: second; interval: 500; onTriggered: {
+        check(right.bests.ak47 && right.bests.ak47.score === 9000, "the other monitor sees the round")
+        check(rightSettings.muted, "the other monitor is muted")
+        right.add(round("mp5a3", 100)); left.add(round("revolver", 200))
+        last.start()
+      } }
+      Timer { id: last; interval: 700; onTriggered: {
+        check(left.records.length === 4 && right.records.length === 4, "both hold every round once: " + left.records.length + "/" + right.records.length)
+        console.log("MONITORS_OK"); Qt.quit()
+      } }
+    }''', "MONITORS_OK")
+    records_file = base / "state/blow-off-some-steam/fly-records.json"
+    assert sorted(r["score"] for r in json.loads(records_file.read_text())["records"]) == [100, 200, 2500, 9000]
+    records_file.write_text(json.dumps(saved))
     # No kill in bullet time: it times out into the results and still saves the round.
     run('''ShellRoot {
       Steam.FlyRecords { id: records }

@@ -138,7 +138,13 @@ Scope {
                     os.kill(child, signal.SIGSTOP)
                 wait(lambda: gone(child) and gone(supervisor), timeout=12)
                 if mode != 'close':
-                    wait(lambda: status().get('failed'))
+                    # One new worker (the old one also quits when the computer
+                    # sleeps); when that one dies too, sound stays off.
+                    wait(lambda: status().get('ready') and status()['pid'] != supervisor)
+                    assert not status()['failed'], 'gave up after a single exit'
+                    second = status()['pid']
+                    os.kill(int(Path(f'/proc/{second}/task/{second}/children').read_text().split()[0]), signal.SIGKILL)
+                    wait(lambda: status().get('failed') and gone(second))
                     call('stop')
                 if mode != 'supervisor-kill':
                     assert not worker_runtime.exists(), 'worker directory was not cleaned'

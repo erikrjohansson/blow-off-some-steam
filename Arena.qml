@@ -3,6 +3,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import "SaberGeometry.js" as Saber
 import "CutGeometry.js" as Cut
 import "DesktopMarks.js" as Marks
@@ -35,6 +36,10 @@ Item {
   property real captureWidth: 0
   property real captureHeight: 0
   property url wallpaperSource: ""
+  // Decoded at the monitor's own size, not the file's.
+  readonly property size wallpaperSize: targetScreen
+    ? Qt.size(Math.ceil(targetScreen.width * targetScreen.devicePixelRatio), Math.ceil(targetScreen.height * targetScreen.devicePixelRatio))
+    : Qt.size(0, 0)
   property var carveMarks: []
   property var carveBuckets: ({})
   property var regionCarveMarks: ({})
@@ -136,12 +141,12 @@ Item {
   property real weaponWheelOriginY: 0
   property int weaponWheelSelection: -1
   property bool keyboardWeaponWheel: false
-  readonly property color accent: Color.accent
+  readonly property color accent: Commons.Color.accent
   // Overlay UI follows the active Omarchy theme like the weapon case does.
-  readonly property color foreground: Color.foreground
-  readonly property color background: Color.background
-  readonly property color muted: Color.muted
-  readonly property color urgent: Color.urgent
+  readonly property color foreground: Commons.Color.foreground
+  readonly property color background: Commons.Color.background
+  readonly property color muted: Commons.Color.muted
+  readonly property color urgent: Commons.Color.urgent
   readonly property string fontFamily: Style.font.family
   readonly property int cornerRadius: Style.cornerRadius
   readonly property string themeSignature: [accent, foreground, background, muted].join(" ")
@@ -1149,6 +1154,7 @@ Item {
     particleBuffer = []
     captureInProgress = false
     pendingWeapon = ""
+    wallpaperSource = ""
     captureDelay.stop()
     captureWatchdog.stop()
     if (captureProcess.running) captureProcess.running = false
@@ -1331,9 +1337,19 @@ Item {
       height: window.height
     }
 
+    // Under the wallpaper: a video wallpaper or a missing file has no picture
+    // to show, and the real windows must not appear through the holes.
+    Rectangle {
+      objectName: "wallpaperBacking"
+      anchors.fill: parent
+      color: root.background
+      visible: root.destructionEnabled && root.armed
+    }
+
     Image {
       anchors.fill: parent
       source: root.wallpaperSource
+      sourceSize: root.wallpaperSize
       visible: root.destructionEnabled && root.armed && String(root.desktopSnapshot) !== ""
       asynchronous: true
       fillMode: Image.PreserveAspectCrop
@@ -1359,12 +1375,6 @@ Item {
           root.abortCapture("Could not load the desktop snapshot")
         }
       }
-    }
-
-    Rectangle {
-      anchors.fill: parent
-      color: root.background
-      visible: root.destructionEnabled && root.armed && String(root.desktopSnapshot) === ""
     }
 
     Loader {
@@ -1394,12 +1404,14 @@ Item {
         clip: true
         z: 7
 
+        Rectangle { anchors.fill: parent; color: root.background }
         Image {
           x: -parent.patchX
           y: -parent.patchY
           width: window.width
           height: window.height
           source: root.wallpaperSource
+          sourceSize: root.wallpaperSize
           fillMode: Image.PreserveAspectCrop
           cache: true
           smooth: true
@@ -2432,7 +2444,7 @@ Item {
     id: wallpaperQueryProcess
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: root.wallpaperSource = Util.fileUrl(String(text || "").trim())
+      onStreamFinished: if (root.captureInProgress || root.armed) root.wallpaperSource = Util.fileUrl(String(text || "").trim())
     }
   }
 

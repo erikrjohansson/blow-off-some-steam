@@ -30,8 +30,8 @@ Until early January the weapon case comes gift-wrapped under a cap of snow, and 
 | --- | --- |
 | Left click | Fire (hold the AK for full auto; hold the saber to light it) |
 | Right click | Spin your weapon |
-| Middle click or hold **Q** | Weapon wheel (also 1–6); not in Fly Hunt |
-| **Esc** or right-click the bar icon | Holster |
+| Middle click or hold **Q** | Weapon wheel (with **Q** held, 1–6 picks too); not in Fly Hunt |
+| **Esc** | Holster (locking the screen does too) |
 
 The **?** button in the case explains the controls and modes, and the speaker button turns sound on or off.
 

@@ -22,6 +22,15 @@ BarWidget {
   function toggle() { if (caseLoader.item) caseLoader.item.toggle() }
   function closeForPopoutSwitch() { close() }
 
+  // Locking the screen ends the game: a round's clock would run out behind the
+  // lock, and its sound would play on.
+  readonly property bool sessionLocked: root.bar ? root.bar.sessionLocked === true : false
+  onSessionLockedChanged: {
+    if (!sessionLocked) return
+    close()
+    if (arenaLoader.item && arenaLoader.item.armed) arenaLoader.item.holster()
+  }
+
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
   onBarChanged: inject()

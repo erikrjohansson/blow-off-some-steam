@@ -74,6 +74,16 @@ function ranked(records) {
     return kept[id] <= 20
   })
 }
+// Two lists of records as one, without the rounds both have.
+function merged(first, second) {
+  var seen = {}
+  return ranked(first.concat(second).filter(function(record) {
+    var key = [record.date, record.score, record.kills, record.bestCombo, record.weapon || ""].join("|")
+    if (seen[key]) return false
+    seen[key] = true
+    return true
+  }))
+}
 function restore(text) {
   var data = JSON.parse(text)
   if (data.version !== 1 || !Array.isArray(data.records)) throw new Error("Invalid records")

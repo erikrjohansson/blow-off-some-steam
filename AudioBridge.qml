@@ -7,6 +7,9 @@ Item {
   property bool ready: false
   property bool failed: false
   property bool stopping: false
+  // The worker quits when the computer sleeps, so one unexpected exit gets a
+  // new worker; a second one soon after is a broken audio backend.
+  property bool restarted: false
   property var voices: ({})
   property int serial: 0
   property var pending: []
@@ -38,6 +41,7 @@ Item {
     if (active) {
       shutdownDelay.stop()
       failed = false
+      restarted = false
       if (!worker.running && !stopping) worker.running = true
     } else {
       pending = []
@@ -100,9 +104,20 @@ Item {
         if (bridge.active) { worker.running = true; return }
       }
       bridge.pending = []
+      if (!bridge.active) return
+      if (!bridge.restarted) {
+        bridge.restarted = true
+        worker.running = true
+        return
+      }
       // Do not restart repeatedly if the audio backend crashes. A new session retries.
-      if (bridge.active) bridge.failed = true
+      bridge.failed = true
     }
+  }
+  Timer {
+    interval: 30000
+    running: bridge.ready && bridge.restarted
+    onTriggered: bridge.restarted = false
   }
   Timer {
     interval: 1000

@@ -10,11 +10,12 @@ Item {
   property bool ready: false
   property bool changedBeforeLoad: false
   readonly property string stateRoot: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/blow-off-some-steam"
+  // Read again whenever the file changes: every monitor's bar has its own copy
+  // of these settings.
   function load(content) {
-    if (ready) return
     ready = true
     // A click that beat the file wins, and is saved now.
-    if (changedBeforeLoad) { save(); return }
+    if (changedBeforeLoad) { changedBeforeLoad = false; save(); return }
     try {
       var data = JSON.parse(content)
       if (data && data.version === 1 && typeof data.muted === "boolean") muted = data.muted
@@ -43,7 +44,10 @@ Item {
       if (code === 0 && !(Number(size.text.trim()) <= 4096)) {
         // Still the place to save to, but never read.
         file.preload = false
-        root.load("")
+        if (!root.ready) root.load("")
+      } else if (file.path === root.settingsPath) {
+        file.preload = true
+        file.reload()
       }
       file.path = root.settingsPath
     }
@@ -53,6 +57,9 @@ Item {
     path: ""
     atomicWrites: true
     printErrors: false
+    watchChanges: true
+    // The size is checked again before each read.
+    onFileChanged: sizeCheck.running = true
     onLoaded: root.load(text())
     onLoadFailed: { if (path.length) root.load("") }
   }

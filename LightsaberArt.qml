@@ -1,10 +1,11 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 
 // Same small logical sprite grid and dark outlines as the conventional guns.
 Canvas {
   id: art
-  property color accentColor: Color.accent
+  property color accentColor: Commons.Color.accent
   // 0 shows the bare hilt; 1 is the fully extended blade.
   property real ignition: 1
   onIgnitionChanged: requestPaint()

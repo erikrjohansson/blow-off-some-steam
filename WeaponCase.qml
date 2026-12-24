@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "FlyRound.js" as Rules
 import "Season.js" as Season
@@ -35,8 +36,8 @@ Panel {
     { id: "bazooka", title: "M20" }, { id: "lightsaber", title: "LIGHTSABER" }
   ]
   readonly property var barIdentity: hostWidget || root
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color accent: Color.accent
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color accent: Commons.Color.accent
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
   // Winter edition (Season.js): gift-wrapped cabinet, snow and a Santa hat on the title.
   readonly property bool winter: Season.winter
@@ -643,7 +644,7 @@ Panel {
                 width: parent.width; wrapMode: Text.WordWrap
                 visible: !!(root.arena && root.arena.flyRecords.error)
                 text: visible ? root.arena.flyRecords.error : ""
-                color: Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption
+                color: Commons.Color.urgent; font.family: root.fontFamily; font.pixelSize: Style.font.caption
               }
               Repeater {
                 // Highest score first; weapons without a completed hunt keep case order below.
@@ -785,7 +786,7 @@ Panel {
             }
             Text {
               anchors.horizontalCenter: parent.horizontalCenter
-              text: root.recordsTab ? "Saved on this device · completed rounds only" : "Esc or right-click the bar icon to holster"
+              text: root.recordsTab ? "Saved on this device · completed rounds only" : "Esc to holster"
               color: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.42)
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
@@ -800,8 +801,8 @@ Panel {
             SectionTitle { ui: root; text: "CONTROLS" }
             HelpRow { ui: root; key: "Left click"; value: "Fire. Hold the AK for full auto; hold the saber to light it, then move to cut." }
             HelpRow { ui: root; key: "Right click"; value: "Spin your weapon." }
-            HelpRow { ui: root; key: "Middle · Q"; value: "Hold for the weapon wheel; 1–6 picks too. Not in Fly Hunt." }
-            HelpRow { ui: root; key: "Esc"; value: "Holster. Right-clicking the bar icon does too." }
+            HelpRow { ui: root; key: "Middle · Q"; value: "Hold for the weapon wheel; with Q, 1–6 picks too. Not in Fly Hunt." }
+            HelpRow { ui: root; key: "Esc"; value: "Holster." }
             SectionTitle { ui: root; text: "GAME MODES"; topPadding: Style.space(6) }
             HelpRow { ui: root; key: "Free play"; value: "No goal. Just steam." }
             HelpRow { ui: root; key: "Targets"; value: "Hit the roaming bullseye." }
