@@ -4,6 +4,8 @@ A playful Omarchy bar widget. Open the weapon case, pick one of six weapons, and
 
 ![Blow off some steam weapon case](preview.png)
 
+![Destruction: the case opens, the AK-47, the bazooka and the lightsaber wreck a frozen picture of the desktop, and Esc brings the real one back](preview.gif)
+
 ## Weapons
 
 - **Glock P80**: quick and precise.
@@ -56,7 +58,7 @@ Omarchy with Quickshell plugin support. Desktop capture uses `grim`, and sound u
 - Your real windows and files are never touched. While armed, a fullscreen overlay catches the mouse so clicks do not reach the windows underneath.
 - Destruction captures only the monitor you are on, into a private (mode `0600`) file in your session's runtime directory. The file is deleted when you holster.
 - Sound plays in a separate process, so an audio crash cannot take down the bar. Helper programs run from fixed `/usr/bin` paths with a cleared environment.
-- High scores and the sound setting are saved in `~/.local/state/blow-off-some-steam/`. Nothing is sent anywhere.
+- High scores and the sound setting are saved in `~/.local/state/blow-off-some-steam/` and shared by all your monitors. Nothing is sent anywhere.
 
 ## Credits
 
